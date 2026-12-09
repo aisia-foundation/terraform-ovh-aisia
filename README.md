@@ -8,7 +8,7 @@
 
 # terraform-ovh-aisia
 
-> **Runtime mesuré le 8 décembre 2026** : `/health` **v6.14.49**. Registry public **6.14.49**, publié le 3 décembre 2026. Le code privé du monolithe est **v6.14.50** et n'est pas cette publication. Le tableau est un catalogue daté, pas un nombre de modèles utilisables — module registry — bootstrap OVH + substrat AISIA
+> **v6.14.49** · code **v6.14.50** (worktree candidat non tagué), registry/images LIVE encore **v6.14.49** — module registry — bootstrap OVH + substrat AISIA
 
 ## Cœur d'AISIA (identité produit)
 
@@ -22,10 +22,10 @@ puis cloud si nécessaire — via `BanditRouter`, pas un simple reverse-proxy.
 | vs proxy LLM | AISIA |
 |--------------|-------|
 | 1 provider fixe | **174** moteurs IA |
-| Catalogue modèles | **9568** modèles |
-| Modèles locaux dans ce catalogue daté | **44** / 167 catalogués |
+| Catalogue modèles | **31133** modèles |
+| Modèles locaux configurés (`enabled: true`) | **26** / 103 catalogués |
 | Stateless | Qdrant + audit AI Act + multi-tenant |
-| SaaS opaque | Déployable Swarm/K8s — runtime mesuré **v6.14.49** le 8 décembre 2026 |
+| SaaS opaque | Déployable Swarm/K8s — runtime **v6.14.49** · code **v6.14.50** |
 
 Documentation : [README racine](../../../../README.md) ·
 [Product Identity](../../../../specification/03-Project-State/Product-Identity-AISIA.md)
@@ -80,12 +80,12 @@ provider "kubernetes" {
 # L1 — substrat MKS
 module "aisia_ovh_k8s" {
   source  = "aisia-foundation/aisia/ovh"
-  version = "6.14.49"
+  version = "6.14.50"
 
   org_id       = "acme"
   service_key  = "C1"
   service_name = "your-ovh-project-id"
-  image_tag    = "v6.14.49"
+  image_tag    = "v6.14.50"
   tier         = "saas"
 
   region       = "GRA11"
@@ -95,9 +95,9 @@ module "aisia_ovh_k8s" {
 # L2 — déploiement AISIA
 module "aisia_app" {
   source  = "aisia-foundation/cluster/aisia"
-  version = "6.14.49"
+  version = "6.14.50"
 
-  image_tag = "v6.14.49"
+  image_tag = "v6.14.50"
   tier      = "saas"
   domain    = "acme.aisia.fr"
 }
@@ -116,7 +116,7 @@ module "aisia_app" {
 | `node_count` | Nombre de nœuds du pool principal | `number` | `1` | non |
 | `instance_flavor` | Flavor OVH MKS (b2-7 = 2 vCPU / 7 GB) | `string` | `"b2-7"` | non |
 | `image_registry` | Registry des images AISIA | `string` | `"registry.aisia.fr"` | non |
-| `image_tag` | Tag d'image AISIA à déployer | `string` | `"v6.14.49"` | non |
+| `image_tag` | Tag d'image AISIA à déployer | `string` | `"v6.14.50"` | non |
 | `domain` | Domaine custom (vide = *.aisia.fr) | `string` | `""` | non |
 | `tier` | Offre tarifaire (saas \| baas \| paas) | `string` | `"saas"` | non |
 | `gpu_enabled` | Provisionner un node pool GPU | `bool` | `false` | non |
@@ -127,6 +127,8 @@ module "aisia_app" {
 | `node_pool_min_nodes` | Min nœuds (autoscale actif) | `number` | `1` | non |
 | `node_pool_max_nodes` | Max nœuds (autoscale actif) | `number` | `3` | non |
 | `gpu_flavor` | Flavor GPU OVH (t1-45, t2-45, a10-45) | `string` | `"t1-45"` | non |
+| `gpu_pools` | Pools de nœuds GPU optionnels pour les modèles à poids ouverts (voir § GPU) ; vide = aucun GPU | `map(object)` | `{}` | non |
+| `primary_gpu_pool` | Pool dont le profil est exporté dans `AISIA_HARDWARE_PROFILE` (vide = premier par ordre alphabétique) | `string` | `""` | non |
 
 ## Outputs
 
@@ -144,6 +146,76 @@ module "aisia_app" {
 | `region` | Région OVH du déploiement | non |
 | `node_count` | Nœuds désirés sur le pool principal | non |
 | `gpu_pool_enabled` | Node pool GPU provisionné ? | non |
+| `aisia_hardware_profile` | Profil matériel du pool principal (ex. `h100-x8`), valeur de `AISIA_HARDWARE_PROFILE` | non |
+| `aisia_env` | Map d'environnement à passer en `extra_env` à la stack AISIA (`AISIA_HARDWARE_PROFILE`) | non |
+| `gpu_pools` | Pools GPU déclarés : profil, type d'instance, GPUs, VRAM, nœuds, liens doc et prix | non |
+| `gpu_pricing_urls` | Page de prix officielle du fournisseur par pool (aucun montant dans le module) | non |
+| `gpu_model_store_path` | Chemin des modèles sur les nœuds GPU (disque local, jamais NFS) | non |
+
+## GPU : modèles à poids ouverts en local (v6.14.50)
+
+Le module sait provisionner des pools de nœuds GPU **optionnels** pour exécuter localement les modèles à poids ouverts d'AISIA (Ollama, vLLM), des plus petits aux plus grands (multi-GPU). `gpu_pools = {}` (défaut) ne crée **aucune** ressource GPU. Substrats couverts : MKS (racine) et `modules/swarm`. L'ancien couple `gpu_enabled` / `gpu_*` (pool unique) est conservé tel quel.
+
+Catalogue des types d'instance, relu sur la documentation officielle du fournisseur le 2026-12-04. Une combinaison absente est **refusée au plan** avec la liste des profils offerts : aucun type non vérifié n'est proposé.
+
+| GPU | GPUs par nœud | Profil AISIA | Type d'instance | Source |
+|-----|---------------|--------------|-----------------|--------|
+| NVIDIA L4 | 1 | `l4-x1` | `l4-90` | [doc](https://www.ovhcloud.com/en/public-cloud/gpu/) |
+| NVIDIA L4 | 2 | `l4-x2` | `l4-180` | [doc](https://www.ovhcloud.com/en/public-cloud/gpu/) |
+| NVIDIA L4 | 4 | `l4-x4` | `l4-360` | [doc](https://www.ovhcloud.com/en/public-cloud/gpu/) |
+| NVIDIA L40S | 1 | `l40s-x1` | `l40s-90` | [doc](https://www.ovhcloud.com/en/public-cloud/gpu/) |
+| NVIDIA L40S | 2 | `l40s-x2` | `l40s-180` | [doc](https://www.ovhcloud.com/en/public-cloud/gpu/) |
+| NVIDIA L40S | 4 | `l40s-x4` | `l40s-360` | [doc](https://www.ovhcloud.com/en/public-cloud/gpu/) |
+| NVIDIA A100 80 Go | 1 | `a100-80g-x1` | `a100-180` | [doc](https://www.ovhcloud.com/en/public-cloud/gpu/) |
+| NVIDIA A100 80 Go | 2 | `a100-80g-x2` | `a100-360` | [doc](https://www.ovhcloud.com/en/public-cloud/gpu/) |
+| NVIDIA A100 80 Go | 4 | `a100-80g-x4` | `a100-720` | [doc](https://www.ovhcloud.com/en/public-cloud/gpu/) |
+| NVIDIA H100 | 1 | `h100-x1` | `h100-380` | [doc](https://www.ovhcloud.com/en/public-cloud/gpu/) |
+| NVIDIA H100 | 2 | `h100-x2` | `h100-760` | [doc](https://www.ovhcloud.com/en/public-cloud/gpu/) |
+| NVIDIA H100 | 4 | `h100-x4` | `h100-1520` | [doc](https://www.ovhcloud.com/en/public-cloud/gpu/) |
+| NVIDIA H200 | 8 | `h200-x8` | `h200-1920` | [doc](https://www.ovhcloud.com/en/public-cloud/gpu/) |
+
+**Classes absentes chez ce fournisseur :** A10G (OVHcloud vend des A10, autre GPU, non retenu), A100 40 Go et MI300X : aucune offre. H200 : 8 GPU seulement ; H100 : jusqu'à 4 GPU (pas de 8× H100).
+
+### Variables
+
+| Variable | Rôle |
+|----------|------|
+| `gpu_pools` | Map `nom => { gpu_class, gpu_count, node_count, … }`. `gpu_class` : `l4`, `a10g`, `l40s`, `a100-40g`, `a100-80g`, `h100`, `h200`, `mi300x` ; `gpu_count` : 1, 2, 4 ou 8 ; `node_count` : nombre de nœuds ; `min_nodes` / `max_nodes` (K8s) : bornes de l'autoscaling, `min_nodes = 0` = mise à l'échelle à zéro ; `model_disk_gb` : disque local des modèles (défaut 500 Gio ; imposé par le flavor chez OVHcloud) ; `spot` quand le fournisseur le permet. |
+| `primary_gpu_pool` | Pool dont le profil est exporté dans `AISIA_HARDWARE_PROFILE` (défaut : premier pool par ordre alphabétique). |
+
+Mise à l'échelle à zéro : MKS : `min_nodes = 0` (autoscale). Swarm : `node_count = 0` = pool sans nœud.
+
+### Pilotes, toolkit et runtime
+
+MKS : pilotes, toolkit et device plugin à installer dans le cluster (NVIDIA GPU Operator) : NON PROUVÉ par ce module. Swarm : image Ubuntu 24.04 + `ubuntu-drivers install --gpgpu` par cloud-init, puis NVIDIA Container Toolkit ; flavors multi-GPU NVLink (H100/H200) : `nvidia-fabricmanager` peut être requis, NON PROUVÉ.
+
+### Placement et profil matériel
+
+Le profil `<classe>-x<n>` (ex. `h100-x8`, `l4-x1`) est la valeur de **`AISIA_HARDWARE_PROFILE`**. La sortie `aisia_env` la fournit à la stack : `extra_env = module.<cluster>.aisia_env` sur `terraform-aisia-cluster` ou `terraform-aisia-swarm`.
+
+Étiquettes posées sur les nœuds GPU (à cibler dans les contraintes de placement des services Ollama et vLLM) :
+
+| Substrat | Étiquettes |
+|----------|------------|
+| Kubernetes | `aisia_pool=gpu`, `aisia_gpu=yes`, `aisia_gpu_class`, `aisia_gpu_count`, `aisia_gpu_vendor`, `aisia_hardware_profile`, `aisia_ollama_cloud=yes`, `aisia_vllm=yes` (clés avec soulignés) ; taint `nvidia.com/gpu=present:NoSchedule` (`amd.com/gpu` pour MI300X). |
+| Swarm | Étiquettes **moteur** posées par cloud-init (`engine.labels.aisia.*`) ; étiquettes **de nœud** (`node.labels.aisia.gpu`, `aisia.gpu_class`, `aisia.gpu_count`, `aisia.gpu_vendor`, `aisia.hardware_profile`, `aisia.ollama_cloud=yes`, `aisia.vllm=yes`) à poser depuis un manager avec les commandes de la sortie `gpu_swarm_label_commands` après le join. |
+
+### Stockage des modèles
+
+Les modèles vivent sur le **disque local du nœud** (`/var/lib/aisia/models`, sortie `gpu_model_store_path`), jamais sur NFS/NAS : les datastores et les poids actifs restent sur disque local, conformément à la règle de localité du projet.
+
+### Coût
+
+Aucun prix n'est stocké dans ce module (il dépend de la région, du contrat et du moment). La sortie `gpu_pricing_urls` renvoie, par pool, la page de prix officielle : https://www.ovhcloud.com/en/public-cloud/prices/
+
+### Exemples
+
+- `examples/gpu-small` : 1× L4 ;
+- `examples/gpu-large` : 4× H100 (OVHcloud n'offre pas 8× H100).
+
+### Ce qu'un `validate` ne prouve pas
+
+Quota GPU du compte, disponibilité du type dans la région/zone, pilote réellement chargé (`nvidia-smi -L` sur le nœud) et placement effectif des services. Quota Public Cloud par région et par flavor GPU, à demander au support OVHcloud ; disponibilité des flavors sur MKS par région à contrôler.
 
 ## Prérequis
 
@@ -172,7 +244,7 @@ module "aisia_app" {
 | `node_count` | `number` | `1` | Nombre de nœuds workers (desired_nodes du node pool principal). |
 | `instance_flavor` | `string` | `"b2-7"` | Flavor OVH des nœuds MKS (b2-7 = 2 vCPU / 7 GB RAM ; prod : b3-8, c3-8). |
 | `image_registry` | `string` | `"registry.aisia.fr"` | Registry des images AISIA (utilisé pour le tagging ; app deployée via terraform-aisia-cluster). |
-| `image_tag` | `string` | `"v6.14.49"` | Tag d'image AISIA à déployer (ex. v6.14.49). |
+| `image_tag` | `string` | `"v6.14.50"` | Tag d'image AISIA à déployer (ex. v6.14.50). |
 | `domain` | `string` | `""` | Domaine custom de l'org (vide = *.aisia.fr). |
 | `tier` | `string` | `"saas"` | Offre tarifaire AISIA (saas | baas | paas). |
 | `gpu_enabled` | `bool` | `false` | Provisionner un node pool GPU (flavor gpu_flavor par défaut). |
@@ -184,6 +256,8 @@ module "aisia_app" {
 | `node_pool_min_nodes` | `number` | `1` | Borne min du node pool si autoscale activé. |
 | `node_pool_max_nodes` | `number` | `3` | Borne max du node pool si autoscale activé. |
 | `gpu_flavor` | `string` | `"t1-45"` | Flavor GPU OVH pour le pool d'inférence optionnel (t1-45, t2-45, a10-45). |
+| `gpu_pools` | `map(object({` | `{}` | Pools de nœuds GPU optionnels pour exécuter localement les modèles à poids ouverts : map nom du pool vers définition (gpu_class, gpu_count, node_count, disque des modèles…). Vide = aucun GPU, aucun coût. Le profil <classe>-x<n> est exporté dans AISIA_HARDWARE_PROFILE. |
+| `primary_gpu_pool` | `string` | `""` | Pool dont le profil matériel est exporté dans AISIA_HARDWARE_PROFILE (sortie `aisia_env`). Vide = premier pool par ordre alphabétique. |
 
 ### Outputs (parité `outputs.tf`)
 
@@ -201,6 +275,11 @@ module "aisia_app" {
 | `region` | Région OVH MKS du déploiement. |
 | `node_count` | Nombre de nœuds désirés sur le pool principal. |
 | `gpu_pool_enabled` | Un node pool GPU a-t-il été provisionné ? |
+| `aisia_hardware_profile` | Profil matériel AISIA du pool principal (ex. h100-x8), vide sans pool GPU. Valeur de AISIA_HARDWARE_PROFILE. |
+| `aisia_env` | Variables d'environnement à passer à la stack AISIA (extra_env de terraform-aisia-cluster / terraform-aisia-swarm) : AISIA_HARDWARE_PROFILE. Vide sans pool GPU. |
+| `gpu_pools` | Pools GPU déclarés : profil, type d'instance fournisseur, GPUs par nœud, VRAM par GPU, nombre de nœuds et liens (documentation, prix officiel). |
+| `gpu_pricing_urls` | Page de prix officielle du fournisseur par pool GPU. Aucun prix n'est stocké dans ce module : le tarif dépend de la région, du contrat et du moment. |
+| `gpu_model_store_path` | Chemin des modèles sur les nœuds GPU (disque local, jamais NFS). |
 <!-- END_TF_DOCS -->
 
 <!-- TF-MODULE-DOCS:09_publications -->
@@ -210,24 +289,24 @@ module "aisia_app" {
 - **Référence API** : [api.aisia.fr/docs](https://api.aisia.fr/docs)
 - **Provider Terraform** : [aisia-foundation/aisia](https://registry.terraform.io/providers/aisia-foundation/aisia/latest/docs)
 - **Guide d'implémentation** : [getting-started](https://registry.terraform.io/providers/aisia-foundation/aisia/latest/docs/guides/getting-started)
-- **Version module / code** : **v6.14.49**
-- **PROD LIVE documentaire** : **v6.14.49** (runtime mesuré le 8 décembre 2026 ; le code privé du monolithe est v6.14.50 et n'est pas cette publication)
+- **Version module / code** : **v6.14.50**
+- **PROD LIVE documentaire** : **v6.14.49** (runtime cluster ; distinct du tag module)
 
 <!-- TF-REGISTRY-STATUS -->
 ## Statut publication registry (honnête)
 
-> Mesuré à la régénération docs · **version code TF** **v6.14.49** (`VERSION` modules + provider) · runtime mesuré **v6.14.49** le 8 décembre 2026.
+> Mesuré à la régénération docs · **version code TF** **v6.14.50** (`VERSION` modules + provider) · PROD LIVE documentaire **v6.14.49**.
 
 | Artefact | Repo | Public registry.terraform.io |
 |----------|------|------------------------------|
-| Provider `aisia-foundation/aisia` | `6.14.49` | **6.14.49** |
-| Module `terraform-aisia-cluster` (`cluster/aisia`) | `6.14.49` | **6.14.49** |
-| Module `terraform-aisia-swarm` (`swarm/aisia`) | `6.14.49` | **6.14.49** |
-| Module `terraform-aws-aisia` (`aisia/aws`) | `6.14.49` | **6.14.49** |
-| Module `terraform-azure-aisia` (`aisia/azure`) | `6.14.49` | **6.14.49** |
-| Module `terraform-google-aisia` (`aisia/google`) | `6.14.49` | **6.14.49** |
-| Module `terraform-ovh-aisia` (`aisia/ovh`) | `6.14.49` | **6.14.49** |
-| Module `terraform-scaleway-aisia` (`aisia/scaleway`) | `6.14.49` | **6.14.49** |
+| Provider `aisia-foundation/aisia` | `6.14.50` | **6.14.49** ❌ écart |
+| Module `terraform-aisia-cluster` (`cluster/aisia`) | `6.14.50` | **6.14.49** ❌ écart |
+| Module `terraform-aisia-swarm` (`swarm/aisia`) | `6.14.50` | **6.14.49** ❌ écart |
+| Module `terraform-aws-aisia` (`aisia/aws`) | `6.14.50` | **6.14.49** ❌ écart |
+| Module `terraform-azure-aisia` (`aisia/azure`) | `6.14.50` | **6.14.49** ❌ écart |
+| Module `terraform-google-aisia` (`aisia/google`) | `6.14.50` | **6.14.49** ❌ écart |
+| Module `terraform-ovh-aisia` (`aisia/ovh`) | `6.14.50` | **6.14.49** ❌ écart |
+| Module `terraform-scaleway-aisia` (`aisia/scaleway`) | `6.14.50` | **6.14.49** ❌ écart |
 
 HCP privé (`app.terraform.io/AISIA`) : modules + provider publiés via `scripts/ops/publish_terraform.sh --apply` (mesuré hors ce tableau). Le module Google public se vérifie sur l'API registry avant d'écrire une couverture. Une version publiée ne dit pas que le produit est complet.
 
