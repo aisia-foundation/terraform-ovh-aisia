@@ -47,6 +47,13 @@ resource "ovh_cloud_project_kube_nodepool" "primary" {
   autoscale     = var.node_pool_autoscale
   min_nodes     = var.node_pool_autoscale ? var.node_pool_min_nodes : var.node_count
   max_nodes     = var.node_pool_autoscale ? var.node_pool_max_nodes : var.node_count
+
+  lifecycle {
+    precondition {
+      condition     = !var.node_pool_autoscale || (var.node_pool_min_nodes <= var.node_count && var.node_count <= var.node_pool_max_nodes)
+      error_message = "Avec la mise à l'échelle automatique, node_count doit être compris entre les bornes du pool principal."
+    }
+  }
 }
 
 ###############################################################################

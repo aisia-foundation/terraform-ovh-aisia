@@ -41,6 +41,11 @@ variable "node_count" {
   description = "Nombre de nœuds workers (desired_nodes du node pool principal)."
   type        = number
   default     = 1
+
+  validation {
+    condition     = var.node_count >= 0 && floor(var.node_count) == var.node_count
+    error_message = "node_count doit être un entier positif ou nul."
+  }
 }
 
 variable "instance_flavor" {
@@ -56,9 +61,9 @@ variable "image_registry" {
 }
 
 variable "image_tag" {
-  description = "Tag d'image AISIA à déployer (ex. v6.14.51)."
+  description = "Tag d'image AISIA à déployer (ex. v6.14.52)."
   type        = string
-  default     = "v6.14.51"
+  default     = "v6.14.52"
 }
 
 variable "domain" {
@@ -117,12 +122,24 @@ variable "node_pool_min_nodes" {
   description = "Borne min du node pool si autoscale activé."
   type        = number
   default     = 1
+  nullable    = false
+
+  validation {
+    condition     = var.node_pool_min_nodes >= 0 && var.node_pool_min_nodes == floor(var.node_pool_min_nodes)
+    error_message = "node_pool_min_nodes doit être un entier positif ou nul."
+  }
 }
 
 variable "node_pool_max_nodes" {
   description = "Borne max du node pool si autoscale activé."
   type        = number
   default     = 3
+  nullable    = false
+
+  validation {
+    condition     = var.node_pool_max_nodes >= 0 && var.node_pool_max_nodes == floor(var.node_pool_max_nodes)
+    error_message = "node_pool_max_nodes doit être un entier positif ou nul."
+  }
 }
 
 variable "gpu_flavor" {
@@ -179,16 +196,18 @@ variable "gpu_pools" {
   }
 
   validation {
-    condition     = alltrue([for p in values(var.gpu_pools) : p.node_count >= 0])
-    error_message = "gpu_pools[*] : node_count >= 0."
+    condition     = alltrue([for p in values(var.gpu_pools) : p.node_count >= 0 && floor(p.node_count) == p.node_count])
+    error_message = "gpu_pools[*] : node_count doit être un entier >= 0."
   }
 
   validation {
     condition = alltrue([
       for p in values(var.gpu_pools) :
-      p.min_nodes >= 0 && p.min_nodes <= p.node_count && p.node_count <= coalesce(p.max_nodes, max(p.node_count, 1))
+      p.min_nodes >= 0 && floor(p.min_nodes) == p.min_nodes &&
+      (p.max_nodes == null ? true : floor(p.max_nodes) == p.max_nodes) &&
+      p.min_nodes <= p.node_count && p.node_count <= coalesce(p.max_nodes, max(p.node_count, 1))
     ])
-    error_message = "gpu_pools[*] : min_nodes <= node_count <= max_nodes est exigé."
+    error_message = "gpu_pools[*] : les bornes doivent être entières et respecter min_nodes <= node_count <= max_nodes."
   }
 }
 
