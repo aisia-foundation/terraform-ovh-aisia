@@ -8,7 +8,7 @@
 
 # terraform-ovh-aisia
 
-> **v6.14.53** — module registry — bootstrap OVH + substrat AISIA
+> **v6.14.54** — module registry — bootstrap OVH + substrat AISIA
 
 ## Cœur d'AISIA (identité produit)
 
@@ -81,12 +81,12 @@ provider "kubernetes" {
 # L1 — substrat MKS
 module "aisia_ovh_k8s" {
   source  = "aisia-foundation/aisia/ovh"
-  version = "6.14.53"
+  version = "6.14.54"
 
   org_id       = "acme"
   service_key  = "C1"
   service_name = "your-ovh-project-id"
-  image_tag    = "v6.14.53"
+  image_tag    = "v6.14.54"
   tier         = "saas"
 
   region       = "GRA11"
@@ -96,9 +96,9 @@ module "aisia_ovh_k8s" {
 # L2 — déploiement AISIA
 module "aisia_app" {
   source  = "aisia-foundation/cluster/aisia"
-  version = "6.14.53"
+  version = "6.14.54"
 
-  image_tag = "v6.14.53"
+  image_tag = "v6.14.54"
   tier      = "saas"
   domain    = "acme.aisia.fr"
 }
@@ -117,7 +117,7 @@ module "aisia_app" {
 | `node_count` | Nombre de nœuds du pool principal | `number` | `1` | non |
 | `instance_flavor` | Flavor OVH MKS (b2-7 = 2 vCPU / 7 GB) | `string` | `"b2-7"` | non |
 | `image_registry` | Registry des images AISIA | `string` | `"registry.aisia.fr"` | non |
-| `image_tag` | Tag d'image AISIA à déployer | `string` | `"v6.14.53"` | non |
+| `image_tag` | Tag d'image AISIA à déployer | `string` | `"v6.14.54"` | non |
 | `domain` | Domaine custom (vide = *.aisia.fr) | `string` | `""` | non |
 | `tier` | Offre tarifaire (saas \| baas \| paas) | `string` | `"saas"` | non |
 | `gpu_enabled` | Provisionner un node pool GPU | `bool` | `false` | non |
@@ -245,7 +245,7 @@ Quota GPU du compte, disponibilité du type dans la région/zone, pilote réelle
 | `node_count` | `number` | `1` | Nombre de nœuds workers (desired_nodes du node pool principal). |
 | `instance_flavor` | `string` | `"b2-7"` | Flavor OVH des nœuds MKS (b2-7 = 2 vCPU / 7 GB RAM ; prod : b3-8, c3-8). |
 | `image_registry` | `string` | `"registry.aisia.fr"` | Registry des images AISIA (utilisé pour le tagging ; app deployée via terraform-aisia-cluster). |
-| `image_tag` | `string` | `"v6.14.53"` | Tag d'image AISIA à déployer (ex. v6.14.53). |
+| `image_tag` | `string` | `"v6.14.54"` | Tag d'image AISIA à déployer (ex. v6.14.54). |
 | `domain` | `string` | `""` | Domaine custom de l'org (vide = *.aisia.fr). |
 | `tier` | `string` | `"saas"` | Offre tarifaire AISIA (saas | baas | paas). |
 | `gpu_enabled` | `bool` | `false` | Provisionner un node pool GPU (flavor gpu_flavor par défaut). |
@@ -290,12 +290,12 @@ Quota GPU du compte, disponibilité du type dans la région/zone, pilote réelle
 - **Référence API** : [aisia.fr/docs/api](https://aisia.fr/docs/api)
 - **Provider Terraform** : [aisia-foundation/aisia](https://registry.terraform.io/providers/aisia-foundation/aisia/latest/docs)
 - **Guide d'implémentation** : [getting-started](https://registry.terraform.io/providers/aisia-foundation/aisia/latest/docs/guides/getting-started)
-- **Version du module** : **v6.14.53**
+- **Version du module** : **v6.14.54**
 
 <!-- TF-REGISTRY-STATUS -->
 ## Version et registre public
 
-Cette page documente la version **v6.14.53**, commune au provider et aux modules. La page du registre indique la dernière version publiée.
+Cette page documente la version **v6.14.54**, commune au provider et aux modules. La page du registre indique la dernière version publiée.
 
 | Artefact | Registre public |
 |----------|-----------------|
